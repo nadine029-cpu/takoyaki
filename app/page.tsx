@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Product = {
   id: number;
@@ -11,42 +11,16 @@ type Product = {
   image: string;
 };
 
-const initialProducts: Product[] = [
-  {
-    id: 1,
-    name: "Original Takoyaki",
-    price: 15000,
-    description: "Rasa klasik dengan saus takoyaki, mayones, dan katsuobushi.",
-    image: "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=600",
-  },
-  {
-    id: 2,
-    name: "Cheese Takoyaki",
-    price: 18000,
-    description: "Isian keju lembut yang meleleh di setiap gigitan.",
-    image: "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600",
-  },
-  {
-    id: 3,
-    name: "Spicy Takoyaki",
-    price: 18000,
-    description: "Saus pedas gurih untuk kamu yang suka tantangan.",
-    image: "https://images.unsplash.com/photo-1562967916-eb82221dfb92?w=600",
-  },
-  {
-    id: 4,
-    name: "Mozzarella Takoyaki",
-    price: 22000,
-    description: "Mozzarella tebal yang meleleh, lembut, dan creamy.",
-    image: "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=600",
-  },
-];
+const defaultImage =
+  "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=600";
 
 export default function Home() {
-  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [products, setProducts] = useState<Product[]>([]);
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
   const [description, setDescription] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   const formatPrice = (value: number) =>
     new Intl.NumberFormat("id-ID", {
@@ -55,7 +29,26 @@ export default function Home() {
       maximumFractionDigits: 0,
     }).format(value);
 
-  function addProduct(e: React.FormEvent<HTMLFormElement>) {
+  async function fetchProducts() {
+    try {
+      const response = await fetch("/api/products");
+      if (!response.ok) throw new Error("Gagal mengambil produk");
+
+      const data = await response.json();
+      setProducts(data);
+    } catch (error) {
+      console.error(error);
+      alert("Gagal mengambil data produk dari database.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  async function addProduct(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
 
     if (!name.trim() || !price || Number(price) <= 0 || !description.trim()) {
@@ -63,24 +56,53 @@ export default function Home() {
       return;
     }
 
-    const newProduct: Product = {
-      id: Date.now(),
-      name: name.trim(),
-      price: Number(price),
-      description: description.trim(),
-      image: "https://images.unsplash.com/photo-1563245372-f21724e3856d?w=600",
-    };
+    setSaving(true);
 
-    setProducts((current) => [...current, newProduct]);
-    setName("");
-    setPrice("");
-    setDescription("");
-    alert("Produk berhasil ditambahkan!");
+    try {
+      const response = await fetch("/api/products", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          price: Number(price),
+          description: description.trim(),
+          image: defaultImage,
+        }),
+      });
+
+      if (!response.ok) throw new Error("Gagal menyimpan produk");
+
+      setName("");
+      setPrice("");
+      setDescription("");
+
+      await fetchProducts();
+      alert("Produk berhasil disimpan ke database!");
+    } catch (error) {
+      console.error(error);
+      alert("Gagal menyimpan produk. Periksa koneksi database.");
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function deleteProduct(id: number) {
-    if (confirm("Yakin ingin menghapus produk ini?")) {
-      setProducts((current) => current.filter((product) => product.id !== id));
+  async function deleteProduct(id: number) {
+    if (!confirm("Yakin ingin menghapus produk ini?")) return;
+
+    try {
+      const response = await fetch("/api/products", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+
+      if (!response.ok) throw new Error("Gagal menghapus produk");
+
+      await fetchProducts();
+      alert("Produk berhasil dihapus!");
+    } catch (error) {
+      console.error(error);
+      alert("Gagal menghapus produk.");
     }
   }
 
@@ -120,7 +142,7 @@ export default function Home() {
 
         <div className="hero-image">
           <img
-            src="https://images.unsplash.com/photo-1563245372-f21724e3856d?w=1000"
+            src={defaultImage.replace("w=600", "w=1000")}
             alt="Hidangan takoyaki"
           />
           <span className="image-label">Enak & Bikin Nagih!</span>
@@ -142,7 +164,7 @@ export default function Home() {
         <div className="product-grid">
           {products.map((product) => (
             <article className="product-card" key={product.id}>
-              <img src={product.image} alt={product.name} />
+              <img src={product.image || defaultImage} alt={product.name} />
               <div className="product-info">
                 <h3>{product.name}</h3>
                 <p>{product.description}</p>
@@ -170,6 +192,7 @@ export default function Home() {
             placeholder="Contoh: Takoyaki Spesial"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            required
           />
 
           <label htmlFor="product-price">Harga (Rp)</label>
@@ -180,6 +203,7 @@ export default function Home() {
             placeholder="Contoh: 20000"
             value={price}
             onChange={(e) => setPrice(e.target.value)}
+            required
           />
 
           <label htmlFor="product-description">Deskripsi</label>
@@ -188,9 +212,12 @@ export default function Home() {
             placeholder="Contoh: Isian gurih dengan saus manis pedas"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            required
           />
 
-          <button type="submit">Simpan Produk</button>
+          <button type="submit" disabled={saving}>
+            {saving ? "Menyimpan..." : "Simpan Produk"}
+          </button>
         </form>
       </section>
 
@@ -201,26 +228,32 @@ export default function Home() {
         </div>
 
         <div className="product-list">
-          {products.map((product) => (
-            <div className="list-item" key={product.id}>
-              <img src={product.image} alt={product.name} />
-              <div className="list-description">
-                <h3>{product.name}</h3>
-                <p>{product.description}</p>
-              </div>
-              <strong>{formatPrice(product.price)}</strong>
-              <button
-                className="delete-button"
-                onClick={() => deleteProduct(product.id)}
-                type="button"
-              >
-                Hapus
-              </button>
-            </div>
-          ))}
+          {loading ? (
+            <p className="empty-message">Memuat produk...</p>
+          ) : (
+            <>
+              {products.map((product) => (
+                <div className="list-item" key={product.id}>
+                  <img src={product.image || defaultImage} alt={product.name} />
+                  <div className="list-description">
+                    <h3>{product.name}</h3>
+                    <p>{product.description}</p>
+                  </div>
+                  <strong>{formatPrice(product.price)}</strong>
+                  <button
+                    className="delete-button"
+                    onClick={() => deleteProduct(product.id)}
+                    type="button"
+                  >
+                    Hapus
+                  </button>
+                </div>
+              ))}
 
-          {products.length === 0 && (
-            <p className="empty-message">Belum ada produk tersedia.</p>
+              {products.length === 0 && (
+                <p className="empty-message">Belum ada produk tersedia.</p>
+              )}
+            </>
           )}
         </div>
       </section>
